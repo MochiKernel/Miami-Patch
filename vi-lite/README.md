@@ -14,7 +14,7 @@ So vi-lite leaves out:
 - **The color filter presets**: only **Vivid** is kept, because it is a small picture improvement I actually use
 - **Gyro aim, first person, No clothing and other upstream extras**
 
-What is left is small, easy to turn on and off, and has little that can go wrong: a cleaner picture (no vignette, motion blur, depth of field, lens flare, dark edges), weather and time of day, a wider third person FOV, skip intro logos, gore, Freecam and a Custom Radio for your own music.
+What is left is small, easy to turn on and off, and has little that can go wrong: a cleaner picture (no vignette, motion blur, depth of field, lens flare, dark edges), weather and time of day, a wider third person FOV, skip intro logos, gore, Freecam, a Custom Radio for your own music and, on the base PS5, the QSSR upscaler.
 
 If you want the full feature set, use the upstream VI-Patch.
 
@@ -35,7 +35,9 @@ Settings are kept in `/data/vi-lite/config.txt`, the log is `/data/vi-lite/paylo
 | Mod | What it does | Status |
 |---|---|---|
 | Vivid, Vivid Strength | More saturation, contrast and a small exposure boost (0 to 10) | Seen |
-| Weather | 0 = game, 1 to 17 picks a weather | Seen |
+| QSSR, QSSR Sharpness | Renders at a lower resolution and upscales it (see below). Off by default | Seen |
+| No Bloom | No glow around lights. Needs No Lens Flare | Seen |
+| Weather | 0 = game, 1 sunny to 17 sandstorm | Seen |
 | Time of Day | 1 to 24 sets the hour, 0 = leave the clock alone | Seen |
 | Third Person FOV | 0 = game, each step adds 5 %, 10 = 150 % | Seen |
 | Skip intro logos | No logo movie at start | Seen |
@@ -49,6 +51,8 @@ Settings are kept in `/data/vi-lite/config.txt`, the log is `/data/vi-lite/paylo
 | No Depth of Field | No background blur | Not checked |
 | No Lens Flare | No lens flares | Not checked |
 | Unlock hidden settings | Shows the settings the game hides (no row in the tab) | Not checked |
+| Allow Recording Everywhere | The game no longer blocks PS5 video recording and screenshots (no row in the tab) | Not checked |
+| Offline Store Notice | Offline, the pause menu's Store shows your own text at once instead of empty tiles for 10 seconds and then a network error (no row in the tab, see below) | Not checked |
 
 ## Custom Radio
 
@@ -61,9 +65,34 @@ Settings are kept in `/data/vi-lite/config.txt`, the log is `/data/vi-lite/paylo
 | **R2 / L2**, radio wheel open | Next / previous song |
 | **L3 + D-pad Right / Left** | Next / previous song, any time Custom plays |
 
-The music player is a second program that `vi-lite` starts through the ELF loader on port 9021. **Custom Radio** in the VI-PATCH tab is on by default. Folders, cover pictures and USB drives of the upstream Custom radio are not set up here.
+The music player is a second program that `vi-lite` starts through the ELF loader on port 9021. Custom Radio is on by default (`Custom radio=0` in `config.txt` turns it off). Folders, cover pictures and USB drives of the upstream Custom radio are not set up here.
 
 `radio/` holds the upstream audio code and music player with their addresses changed for 01.003.001. `tools/gen_radio.py` rebuilds it from `src/`.
+
+## QSSR
+
+[QSSR](https://github.com/Clippy95/VI.QSSR) by Clippy95, carried into vi-lite. The game renders at a lower resolution and Sony's PSML module upscales it. Base PS5 only, tested at 1080p input and 1440p output.
+
+1. Get `libScePsmlMfsr2b.prx` yourself (it is not part of this repository) and put it in `/data/VI-QSSR/` or `/data/QSSR/`.
+2. Set `QSSR=1` in `/data/vi-lite/config.txt`, or turn **QSSR** on in the VI-PATCH tab.
+3. Send `vi-lite.elf` **before** you start the game. Changes apply the next time the game starts.
+
+| `config.txt` | Values |
+|---|---|
+| `QSSR` | 0 off, 1 on |
+| `QSSR input` | 1440, 1112, 1080, 960, 900, 846, 720 or 480 |
+| `QSSR output` | 1440 or 2160 |
+| `QSSR sharpness` | 0 to 100 |
+
+It takes about 6 GB of the game's graphics memory budget, so it is off by default. Long play sessions have not been tested.
+
+`qssr/qssr_code.h` is made by VI.QSSR's `src/qssr/build.py` with `qssr/data_qssr.h` in place of its `src/game/01.003.001/data_qssr.h` (only the state address differs), built with Apple's `clang` and LLVM's `ld.lld`.
+
+## Offline Store Notice
+
+Without a PSN connection the Store page in the pause menu shows empty tiles for 10 seconds and then the game's "No Network Connection" box. With this on, that box comes at once, titled **Store**, with your own text and one **Back** button.
+
+Edit the text in `/data/vi-lite/store.txt` (UTF-8, one line per line). It is made on the first run with a short default. The game shows at most 127 bytes: a longer text is cut, and the log says so. A change to the file is picked up within a second while the game runs.
 
 ## Vivid
 
@@ -93,8 +122,9 @@ PS5_PAYLOAD_SDK=/path/to/ps5-payload-sdk ./build.sh
 
 ## Credits
 
-- **[ZiZc3](https://github.com/ZiZc3/VI-Patch)**: VI-Patch, which this is built from: the patches, the VI-PATCH tab, the weather / time request code, the FOV and dismemberment code, Custom Radio and its music player, and the game process access
-- **[lowbit](https://github.com/lowbit)**: the song name on the wheel, the R2 / L2 skip and other work on Custom Radio
+- **[Clippy95](https://github.com/Clippy95/VI.QSSR)**: QSSR: the renderer adapter, the frame code and the hook sites (GPL-3.0)
+- **[ZiZc3](https://github.com/ZiZc3/VI-Patch)**: VI-Patch, which this is built from: the patches, the VI-PATCH tab, the weather / time request code, the FOV, dismemberment and No Bloom code, Custom Radio and its music player, and the game process access
+- **[lowbit](https://github.com/lowbit)**: the song name on the wheel, the R2 / L2 skip and other work on Custom Radio; and, from [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition), the Offline Store notice (its three hook sites and code) and the Allow recording everywhere patch addresses. Here they are moved into free space of this build and the sites were checked against the 01.003.001 eboot
 - **[mackron / dr_libs](https://github.com/mackron/dr_libs)** and **Sean Barrett / stb_vorbis**: the music decoders in the player
 - **Akoi89**: the 01.003.001 port in `PPSA01547.xml`, used for motion blur, depth of field, lens flare, intro logos and hidden settings
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Freecam, and the color filter method that Vivid uses
@@ -105,4 +135,4 @@ The credits in the main [README](../README.md) apply too.
 
 ## Licence note
 
-The upstream repository has no licence file. The FOV code carries a **GPL-3.0** note in its source (`src/asm/fov.asm`), because its filter rule is derived from VIctory-NVIDIA-RT.
+vi-lite includes QSSR (`qssr.h`, `qssr/`), which is **GPL-3.0**, so `vi-lite.elf` is distributed under GPL-3.0: see [LICENSE](LICENSE). The FOV code also carries a GPL-3.0 note in its source (`src/asm/fov.asm`), because its filter rule is derived from VIctory-NVIDIA-RT. The upstream VI-Patch repository has no licence file; its parts stay their authors' work.

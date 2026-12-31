@@ -9,7 +9,7 @@ import capstone
 
 GAME = {int(k, 16): v for k, v in json.load(open(TOOLS + '/menumap.json')).items()}
 BASE = 0x400000                      # load address of the eboot: pointers in the data are absolute
-AREA, AREA_END = 0xE6E2000, 0xE6E3C00   # unused page space after bss (the Vivid buffer starts at AREA_END)
+AREA, AREA_END = 0xE6E1DC0, 0xE6E3C00   # unused page space after bss (the bss ends at 0xE6E1DA8; the Vivid buffer starts at AREA_END)
 CAVE_DELTA = -0xA0000                # old cave address -> unused page space after the new code
 
 mem = {}
@@ -55,34 +55,28 @@ def q(*v):
 
 PICTURE, GORE, START, CAMERA = 0x8A8B8F168, 0x93D2EC937, 0x5DB978DFC, 0x76E7A6C27
 WORLD = 0xA0EFB93B8                  # VI-Patch's "World" section
-S_FOV, DM_CH, D_FOV = 0xE6E3B00, 0xE6E3B20, 0xE6E3B40      # our data words, between the menu and Vivid
+QSSR_STATE = 0xE6E3910                  # qssr/data_qssr.h: the menu data must end below it
+S_FOV, DM_CH, D_FOV = 0xE6E3B20, 0xE6E3B30, 0xE6E3B40      # our data words, between the menu and Vivid (state and text of the Offline Store notice follow: tools/gen_store.py)
 # id, old descriptor, section, title, description (None = keep VI-Patch's), patch group or None
 SPEC = [
-    ('vivid', 0x9eca2f0, PICTURE, 'Vivid', 'Richer and slightly brighter colors.', None),
-    ('strength', 0x9ec97c0, PICTURE, 'Vivid Strength', 'How strong Vivid is: 0 to 10. 10 is full.', None),
-    ('patch', 0x9eca1b0, PICTURE, None, None, 'No Vignette'),
-    ('patch', 0x9ec96d0, PICTURE, None, None, 'No Motion Blur'),
-    ('patch', 0x9eca200, PICTURE, None, None, 'No Dark Edges'),
-    ('patch', 0x9eca250, PICTURE, None, None, 'No depth of field'),
-    ('patch', 0x9eca2a0, PICTURE, None, None, 'No lens flare'),
-    ('patch', 0x9ec9b30, GORE, None, None, 'Gore dead bodies'),
-    ('patch', 0x9ec99f0, GORE, 'Explosion Dismemberment',
-     'Explosions blow arms, legs and heads off.', 'Explosion dismemberment'),
-    ('dm', 0x9ec9b80, GORE, 'Dismemberment',
-     'How often bullets take limbs off. 0 = game default, 100 = always.', None),
-    ('fov', 0x9ec9770, CAMERA, 'Third Person FOV',
-     'Wider view on foot and in cars. 0 = game default, each step adds 5 %, 10 = 150 %.', None),
-    ('freecam', 0x9ec9810, CAMERA, 'Freecam',   # donor: Gyro Aim
-     'R3 + D-pad Left: free camera on / off. Left stick move, right stick look, R1 / L1 up / down, R2 faster, L2 slower.', None),
-    ('radio', 0x9ec9860, CAMERA, 'Custom Radio',   # donor: Gyro Third Person
-     'Your own music (in /data/vi-patch/radio) on the radio wheel. R2 / L2 on the wheel or L3 + D-pad Right / Left skip songs.', None),
-    # the donors are upstream sliders we do not use (Color Filter, Filter Strength)
-    ('weather', 0x9ec9950, WORLD, 'Weather',
-     '0 = game. 1 Sunny, 2 Clear, 3 Scattered clouds, 4 Clouds, 5 Overcast, 6 Haze, 7 Misty, 8 Fog, 9 Drizzle, '
-     '10 Showers, 11 Rain, 12 Heavy rain, 13 Thunderstorm, 14 Tropical storm, 15 Hurricane, 16 Hail, 17 Sandstorm.', None),
-    ('time', 0x9ec99a0, WORLD, 'Time of Day',
-     '1 to 24 sets the clock to that hour, then time keeps running. 0 = leave the clock alone.', None),
-    ('start', 0x9eca390, START, None, None, 'Skip intro logos'),
+    ('vivid', 0x9eca2f0, PICTURE, 'Vivid', 'Richer colors.', None),
+    ('strength', 0x9ec97c0, PICTURE, 'Vivid Strength', '0 to 10.', None),
+    ('patch', 0x9eca1b0, PICTURE, None, 'Removes the vignette.', 'No Vignette'),
+    ('patch', 0x9ec96d0, PICTURE, None, 'Removes motion blur.', 'No Motion Blur'),
+    ('patch', 0x9eca200, PICTURE, None, 'Removes dark edges.', 'No Dark Edges'),
+    ('patch', 0x9eca250, PICTURE, None, 'Removes depth of field.', 'No depth of field'),
+    ('patch', 0x9eca2a0, PICTURE, None, 'Removes lens flare.', 'No lens flare'),
+    ('patch', 0x9ec9860, PICTURE, 'No Bloom', 'No glow around lights. Needs No lens flare.', 'No Bloom'),
+    ('qssr', 0x9ec9720, PICTURE, 'QSSR', 'Upscaling. Next game start.', None),
+    ('qssr_sharp', 0x9ec9770, PICTURE, 'QSSR Sharpness', 'Sharper image. 0 = off, 20 = 100 %. Next game start.', None),
+    ('patch', 0x9ec9b30, GORE, None, 'Gore on dead bodies.', 'Gore dead bodies'),
+    ('patch', 0x9ec99f0, GORE, 'Explosion Dismemberment', 'Explosions blow limbs off.', 'Explosion dismemberment'),
+    ('dm', 0x9ec9b80, GORE, 'Dismemberment', 'Bullet dismemberment, 0 to 100 %.', None),
+    ('fov', 0x9ec9770, CAMERA, 'Third Person FOV', 'Wider view. 0 = game, 10 = 150 %.', None),
+    ('freecam', 0x9ec9810, CAMERA, 'Freecam', 'R3 + D-pad Left.', None),
+    ('weather', 0x9ec9950, WORLD, 'Weather', '0 = game. 1 sunny to 17 sandstorm: 8 fog, 11 rain, 13 storm, 15 hurricane.', None),
+    ('time', 0x9ec99a0, WORLD, 'Time of Day', 'Hour 1 to 24. 0 = game.', None),
+    ('start', 0x9eca390, START, None, 'Skips the intro logos.', 'Skip intro logos'),
 ]
 
 # old strings by hash
@@ -109,17 +103,26 @@ descs = [alloc(80) for _ in SPEC]
 recs = [alloc(104) for _ in SPEC]
 
 # the record that uses a descriptor holds its address at +0x60
+KEY_FROM = {'qssr_sharp': 0x9ec98b0}     # their own string keys
 REC = {u64(a + 0x60) - BASE: a for a, n, o, p in ROWS if n == 104}
 rows = []
 for i, (kind, od, sec, title, text, group) in enumerate(SPEC):
     orec = REC[od]
     d = bytearray(rd(od, 80))
     struct.pack_into('<Q', d, 8, sec)
-    if kind == 'fov':
-        struct.pack_into('<I', d, 0x2c, 10)
+    if kind in ('fov', 'qssr_in', 'qssr_sharp'):
+        struct.pack_into('<I', d, 0x2c, {'fov': 10, 'qssr_in': 3, 'qssr_sharp': 20}[kind])
     if kind in ('weather', 'time'):
         struct.pack_into('<I', d, 0x2c, 17 if kind == 'weather' else 24)
-    key = u32(od + 0x10); dkey = u32(od + 0x14)
+    kd = KEY_FROM.get(kind, od)
+    key = u32(kd + 0x10); dkey = u32(kd + 0x14)
+    if kind == 'qssr_sharp':                        # its donor shares a description hash with Freecam's
+        dkey = joaat('vi_lite_qssr_sharpness')
+    if group == 'No Bloom':                          # as above: the donor's description hash is Freecam's
+        dkey = joaat('vi_lite_no_bloom')
+    assert key not in strings or title is None
+    assert dkey not in strings or text is None, ('two rows share a description', kind)
+    struct.pack_into('<II', d, 0x10, key, dkey)
     strings[key] = title.encode() if title else STR[key]
     strings[dkey] = text.encode() if text else STR[dkey]
     put(descs[i], d)
@@ -141,7 +144,7 @@ for i, (kind, od, sec, title, text, group) in enumerate(SPEC):
         else:
             r.append(BASE + GAME[rva])
     put(recs[i], q(*r))
-    rows.append((kind, descs[i] + 0x10, key, vals[i], group, {'strength': 10, 'dm': 100, 'fov': 10, 'weather': 17, 'time': 24}.get(kind, 1)))
+    rows.append((kind, descs[i] + 0x10, key, vals[i], group, {'strength': 10, 'dm': 100, 'fov': 10, 'weather': 17, 'time': 24, 'qssr_in': 3, 'qssr_sharp': 20}.get(kind, 1)))
 
 put(container, q(BASE + container + 0x20, BASE + container + 0x20))
 put(rowlist, q(*[BASE + a for a in recs], 0))
@@ -253,7 +256,7 @@ assert nb.count(old_rbp) == 1
 feat.append((DM_CAVE, bytes(54), nb.replace(old_rbp, new_rbp)))
 # ---- Weather and Time of Day: VI-Patch's request cave (ZiZc3), re-aimed. It runs on the game's own thread at the
 # start of the weather update, and calls the game's "set weather" and "set clock" for what the payload asked.
-RQ_WEATHER, RQ_TIME, RQ_CAVE = 0xE6E3B60, 0xE6E3B64, 0x8ecb000
+RQ_WEATHER, RQ_TIME, RQ_CAVE = 0xE6E3B50, 0xE6E3B54, 0x8ecb992
 up_rq = bytes.fromhex(re.search(r'\{0x8f69400, 331, "[0-9a-f]+", "([0-9a-f]+)"\}', SRC).group(1))
 W_OLD = {0xd796a00: 0xd6b2440, 0xd796d10: 0xd6b2750, 0xd796d14: 0xd6b2754, 0xd796d2c: 0xd6b276c, 0xd796d30: 0xd6b2770,
          0xd796d34: 0xd6b2774, 0xd796d3c: 0xd6b277c, 0xd796d40: 0xd6b2780, 0xd796d44: 0xd6b2784, 0xd796d46: 0xd6b2786,
@@ -300,7 +303,7 @@ for a, o, nb in writes + feat:
     assert new.rd(a, len(nb)) == bytes(len(nb)) and a + len(nb) <= 0x8ecc000, ('cave space', hex(a))
     assert all(a + len(nb) <= x or y <= a for x, y in used), ('caves overlap', hex(a))
     used.append((a, a + len(nb)))
-assert top <= S_FOV
+assert top <= QSSR_STATE, ('menu runs into the QSSR state', hex(top))
 
 fov_hooks = []
 for old_site, site in ((0xa7a35b, 0x97c0ab), (0xa7a44c, 0x97c1a0), (0xa78625, 0x979c75), (0x196c03c, 0x173a35c)):
@@ -329,10 +332,10 @@ with open(os.path.join(TOOLS, '..', 'menu.h'), 'w') as f:
     for i, (a, o, nb) in enumerate(writes + hooks):
         f.write(f'  {{{a:#x}, {len(nb)}, mo{i}, mn{i}}},\n')
     f.write('};\n')
-    f.write('enum { ROW_PATCH, ROW_START, ROW_VIVID, ROW_STRENGTH, ROW_DM, ROW_FOV, ROW_WEATHER, ROW_TIME, ROW_FREECAM, ROW_RADIO };\n')
+    f.write('enum { ROW_PATCH, ROW_START, ROW_VIVID, ROW_STRENGTH, ROW_DM, ROW_FOV, ROW_WEATHER, ROW_TIME, ROW_FREECAM, ROW_RADIO, ROW_QSSR, ROW_QSSR_SHARP };\n')
     f.write('struct mrow { int kind; uint32_t title_rva, key, val_rva; const char *group; int max; };\n')
     f.write('static const struct mrow MENU_ROWS[] = {\n')
-    kinds = {'patch': 'ROW_PATCH', 'start': 'ROW_START', 'vivid': 'ROW_VIVID', 'strength': 'ROW_STRENGTH', 'dm': 'ROW_DM', 'fov': 'ROW_FOV', 'weather': 'ROW_WEATHER', 'time': 'ROW_TIME', 'freecam': 'ROW_FREECAM', 'radio': 'ROW_RADIO'}
+    kinds = {'qssr': 'ROW_QSSR', 'qssr_sharp': 'ROW_QSSR_SHARP', 'patch': 'ROW_PATCH', 'start': 'ROW_START', 'vivid': 'ROW_VIVID', 'strength': 'ROW_STRENGTH', 'dm': 'ROW_DM', 'fov': 'ROW_FOV', 'weather': 'ROW_WEATHER', 'time': 'ROW_TIME', 'freecam': 'ROW_FREECAM', 'radio': 'ROW_RADIO'}
     for kind, title_rva, key, val, group, vmax in rows:
         g = f'"{group}"' if group else '0'
         f.write(f'  {{{kinds[kind]}, {title_rva:#x}, {key:#x}u, {val:#x}, {g}, {vmax}}},\n')

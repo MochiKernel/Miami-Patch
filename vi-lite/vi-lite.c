@@ -24,6 +24,7 @@
 #include "cf.h"
 #include "patches.h"
 #include "menu.h"
+#include "store_text.h"
 
 #define VERSION "0.8"
 #define DIR_    "/data/vi-lite"
@@ -50,6 +51,7 @@ static void notify(const char *fmt, ...) {
 
 #include "proc.h"
 static pid_t g_pid_of_game;
+#include "qssr.h"
 
 /* ------------------------------------------------------------ config: /data/vi-lite/config.txt */
 #define CFG DIR_ "/config.txt"
@@ -57,17 +59,22 @@ static int g_on[32], g_vivid, g_strength, g_menu, g_dm, g_fov, g_feat;
 static int g_freecam;                  /* off unless asked for */
 static int g_radio;                    /* only does something when there is music in /data/vi-patch/radio */
 static int g_weather, g_time;          /* not kept: every launch starts with the game's own weather and clock */
+static int g_qssr, g_qssr_in, g_qssr_out, g_qssr_sharp;   /* QSSR: read once at launch, applies on the next launch */
 static void load_config(void) {
     for (int i = 0; i < NG; i++) g_on[i] = 1;
     g_vivid = 1; g_strength = 10; g_menu = 1; g_dm = 0; g_fov = 0;
     g_weather = 0; g_time = 0; g_freecam = 0; g_radio = 1;
+    g_qssr = 0; g_qssr_in = 1080; g_qssr_out = 1440; g_qssr_sharp = 0;
     FILE *f = fopen(CFG, "r");
     if (!f) {
         if ((f = fopen(CFG, "w"))) {
             fprintf(f, "# VI-Lite " VERSION ": 1 = on, 0 = off. Read again every time GTA VI starts.\n"
                        "# Vivid strength: 1..10 (10 = full).\n");
-            for (int i = 0; i < NG; i++) fprintf(f, "%s=1\n", GROUPS[i].name);
-            fprintf(f, "Vivid=1\nVivid strength=10\nDismemberment=0\nThird person FOV=0\nFreecam=0\nCustom radio=1\n");
+            for (int i = 0; i < NG; i++) fprintf(f, "%s=%d\n", GROUPS[i].name, 1);
+            fprintf(f, "Vivid=1\nVivid strength=10\nDismemberment=0\nThird person FOV=0\nFreecam=0\nCustom radio=1\n"
+                       "# QSSR needs libScePsmlMfsr2b.prx in /data/VI-QSSR or /data/QSSR. Applies on the next launch.\n"
+                       "# QSSR input: 1440, 1112, 1080, 960, 900, 846, 720 or 480. QSSR output: 1440 or 2160.\n"
+                       "QSSR=0\nQSSR input=1080\nQSSR output=1440\nQSSR sharpness=0\n");
             fclose(f);
         }
         return;
@@ -85,6 +92,10 @@ static void load_config(void) {
         else if (!strcmp(b, "Custom radio")) g_radio = v != 0;
         else if (!strcmp(b, "Dismemberment")) g_dm = v < 0 ? 0 : v > 100 ? 100 : v;
         else if (!strcmp(b, "Third person FOV")) g_fov = v < 0 ? 0 : v > 10 ? 10 : v;
+        else if (!strcmp(b, "QSSR")) g_qssr = v != 0;
+        else if (!strcmp(b, "QSSR input")) g_qssr_in = qs_input_index(v) >= 0 ? v : 1080;
+        else if (!strcmp(b, "QSSR output")) g_qssr_out = v == 2160 ? 2160 : 1440;
+        else if (!strcmp(b, "QSSR sharpness")) g_qssr_sharp = v < 0 ? 0 : v > 100 ? 100 : v;
         else for (int i = 0; i < NG; i++) if (!strcmp(b, GROUPS[i].name)) g_on[i] = v != 0;
     }
     fclose(f);
@@ -129,6 +140,7 @@ static void save_config(void) {
     for (int i = 0; i < NG; i++) fprintf(f, "%s=%d\n", GROUPS[i].name, g_on[i]);
     fprintf(f, "Vivid=%d\nVivid strength=%d\nMenu=%d\n", g_vivid, g_strength, g_menu);
     fprintf(f, "Dismemberment=%d\nThird person FOV=%d\nFreecam=%d\nCustom radio=%d\n", g_dm, g_fov, g_freecam, g_radio);
+    fprintf(f, "QSSR=%d\nQSSR input=%d\nQSSR output=%d\nQSSR sharpness=%d\n", g_qssr, g_qssr_in, g_qssr_out, g_qssr_sharp);
     fclose(f);
 }
 
@@ -312,7 +324,8 @@ static void world_tick(uint64_t base) {
 
 /* every 100 ms: show the current state in the rows once, then follow what the player changes */
 static int row_int(const struct mrow *r) {
-    return r->kind == ROW_STRENGTH || r->kind == ROW_DM || r->kind == ROW_FOV || r->kind == ROW_WEATHER || r->kind == ROW_TIME;
+    return r->kind == ROW_STRENGTH || r->kind == ROW_DM || r->kind == ROW_FOV || r->kind == ROW_WEATHER || r->kind == ROW_TIME ||
+           r->kind == ROW_QSSR_SHARP;
 }
 static int row_value(const struct mrow *r, uint32_t v) {
     return !row_int(r) ? v != 0 : v > (uint32_t)r->max ? r->max : (int)v;
@@ -341,6 +354,8 @@ static void menu_tick(uint64_t base, int *last, int *synced) {
                    r->kind == ROW_DM ? g_dm : r->kind == ROW_FOV ? g_fov :
                    r->kind == ROW_WEATHER ? g_weather : r->kind == ROW_TIME ? g_time : r->kind == ROW_FREECAM ? g_freecam :
                    r->kind == ROW_RADIO ? g_radio :
+                   r->kind == ROW_QSSR ? g_qssr :
+                   r->kind == ROW_QSSR_SHARP ? (g_qssr_sharp + 2) / 5 :
                    gi >= 0 && g_on[gi];
         if (!*synced) {
             v = (uint32_t)have;
@@ -367,6 +382,8 @@ static void menu_tick(uint64_t base, int *last, int *synced) {
             if (freecam_set(base, want)) { notify("Freecam: could not switch"); continue; }
             g_freecam = want; notify("Freecam %s", want ? "ready: R3 + D-pad Left" : "disabled");
         }
+        else if (r->kind == ROW_QSSR) { g_qssr = want; notify("QSSR %s (next game start)", want ? "on" : "off"); }
+        else if (r->kind == ROW_QSSR_SHARP) { g_qssr_sharp = want * 5; lg("QSSR sharpness %d (next game start)", g_qssr_sharp); }
         else if (r->kind == ROW_RADIO) { g_radio = want; notify("Custom radio %s", want ? "on" : "off"); }
         else if (gi >= 0 && r->kind == ROW_START) { g_on[gi] = want; notify("%s %s (next start)", r->group, want ? "on" : "off"); }
         else if (gi >= 0) {
@@ -379,8 +396,25 @@ static void menu_tick(uint64_t base, int *last, int *synced) {
     if (!*synced) { *synced = 1; lg("Menu: rows registered, current values shown"); }
 }
 
+/* QSSR must be installed before the game picks a renderer, so this runs first, ahead of every other
+   feature (which can take their time: the menu tab alone waits up to 15 s for its code to appear). */
+static void qssr_install(pid_t pid, uint64_t base) {
+    qs_begin_launch();
+    if (!qs_available || !g_qssr) { lg("QSSR: %s", !qs_available ? "module not available" : "off in config.txt"); return; }
+    for (int t = 0; t < 600 && proc_cr3(pid) == g_cr3 && !qs_early(base); t++) {
+        uint8_t selected = 0;
+        if (!phys_rw(base + QS_SELECTED, &selected, 1, 0) && selected) break;
+        usleep(5000);
+    }
+    if (proc_cr3(pid) != g_cr3) return;
+    if (!qs_start(pid, base, g_qssr, g_qssr_in, g_qssr_out, g_qssr_sharp))
+        notify("QSSR skipped. Start before GTA VI with stock resolution.");
+}
+static void qssr_tick(uint64_t base, int tick) { qs_tick(base, g_pid_of_game, (int64_t)tick * 100); }
+
 static void patch_game(pid_t pid, uint64_t base) {
     int ok = 0, skipped = 0;
+    qssr_install(pid, base);
     if (g_menu) {                               /* first: the game registers its settings rows early */
         for (int t = 0; t < 3000 && !menu_code_state(base); t++) {
             usleep(5000);
@@ -412,7 +446,7 @@ static void patch_game(pid_t pid, uint64_t base) {
 /* ------------------------------------------------------------ Vivid: our own grading on an empty game modifier */
 /* The Vivid list of this fork, on SoftCastleCode's color filter method, for 01.003.001, where the variable numbers from the grading block upwards are
    5 higher: 984 -> 989 photo grading on, 1003 -> 1008 saturation, 1007 -> 1012 contrast, 795 -> 800 exposure tweak. */
-static const struct cf_prm VIVID[] = { {989, 1.0f, 1.0f}, {1008, 1.35f, 0}, {1012, 1.15f, 0}, {800, 0.2f, 0} };
+static const struct cf_prm VIVID[] = { {989, 1.0f, 1.0f}, {1008, 1.22f, 0}, {1012, 1.15f, 0}, {800, 0.2f, 0} };
 static int cf_prd(void *c, uint64_t va, void *b, size_t n) { (void)c; return phys_rw(va, b, n, 0); }
 static int cf_pwr(void *c, uint64_t va, const void *b, size_t n) { (void)c; return phys_rw(va, (void *)b, n, 1); }
 
@@ -426,12 +460,42 @@ static int host_buf_free(uint64_t base) {
     return 1;
 }
 
+/* Offline Store notice: the text the game's network box shows after a Store selection (store.h has the code for it).
+   /data/vi-lite/store.txt, one line per line, is written to SN_TEXT as one string whenever the file changes. */
+#define SN_FILE DIR_ "/store.txt"
+static int64_t g_sn_mtime = -1;
+static uint32_t g_sn_count;
+static void store_tick(uint64_t base) {            /* once a second */
+    int gi = group_index("Offline Store notice");
+    if (gi < 0 || group_state(base, &GROUPS[gi]) != S_DONE) { g_sn_mtime = -1; g_sn_count = 0; return; }
+    struct stat st;
+    int64_t mt = stat(SN_FILE, &st) ? 0 : (int64_t)st.st_mtime;
+    if (mt != g_sn_mtime) {
+        static char raw[1024], txt[SN_TEXT_MAX], chk[SN_TEXT_MAX];
+        size_t len = 0; int cut = 0;
+        FILE *f = fopen(SN_FILE, "r");
+        if (!f && (f = fopen(SN_FILE, "w"))) { fputs(STORE_DEFAULT "\n", f); fclose(f); lg("Offline Store notice: wrote " SN_FILE); f = fopen(SN_FILE, "r"); }
+        if (f) { len = fread(raw, 1, sizeof raw, f); fclose(f); }
+        if (!len) { len = sizeof STORE_DEFAULT - 1; memcpy(raw, STORE_DEFAULT, len); }
+        size_t n = store_text_build(raw, len, txt, sizeof txt, &cut);
+        g_sn_mtime = stat(SN_FILE, &st) ? 0 : (int64_t)st.st_mtime;   /* noted on failure too: the next edit tries again */
+        if (!n) { lg("Offline Store notice: " SN_FILE " has no text"); return; }
+        if (cut) lg("Offline Store notice: the text is longer than %u bytes, the end is left out", SN_TEXT_MAX - 1);
+        if (put_mem(g_pid_of_game, base + SN_TEXT, txt, n + 1) || phys_rw(base + SN_TEXT, chk, n + 1, 0) || memcmp(txt, chk, n + 1)) {
+            lg("Offline Store notice: text write FAILED"); return;
+        }
+        lg("Offline Store notice: text %u bytes", (unsigned)n);
+    }
+    uint32_t c;
+    if (!phys_rw(base + SN_COUNT, &c, 4, 0) && c != g_sn_count) { g_sn_count = c; lg("Offline Store notice: shown (%u)", c); }
+}
 static void game_loop(uint64_t base) {
     struct cf_mem m = { cf_prd, cf_pwr, NULL, base };
     struct cf_state st = { CF_OFF, -1, -1 };
     int32_t host = -1; uint64_t obj = 0;
     int last_n = -1, stable = 0, said = 0;
     int last[sizeof MENU_ROWS / sizeof MENU_ROWS[0]] = { 0 }, synced = 0;
+    g_sn_mtime = -1; g_sn_count = 0;
     for (int tick = 0;; tick++) {
         usleep(50000);
         if (R.state == 1) skip_tick(base);              /* buttons: every 50 ms, a quick tap is not missed */
@@ -441,6 +505,8 @@ static void game_loop(uint64_t base) {
         world_tick(base);
         freecam_tick(base);
         radio_tick(base, g_radio);
+        qssr_tick(base, tick);
+        if (!(tick % 10)) store_tick(base);
         if (!(tick % 10)) {                             /* once a second: modifier table stable, then the host */
             int n = cf_mods_count(&m);
             if (n <= 0 || n != last_n) { last_n = n; stable = 0; host = -1; continue; }
