@@ -17,16 +17,21 @@ A personal fork of [VI-Patch](https://github.com/ZiZc3/VI-Patch) 1.9.5 by ZiZc3.
 
 `PPSA01547` and `PPSA38500` share the same 01.003.001 executable, so the same `vi-lite.elf` works on both. It only writes to the game when the bytes in memory match 01.003.001, so on another version it changes nothing.
 
-Use [**vi-lite**](vi-lite/): a small payload with Vivid, Weather, Time of Day, third person FOV, Freecam, Custom Radio (your own music), the QSSR upscaler, gore, an offline Store notice, allow-recording and a few screen effect toggles in its own VI-PATCH tab. It does not include the police accuracy change below.
+Use [**vi-lite**](vi-lite/): a small payload with Vivid, Weather, Time of Day, third person FOV, Freecam, Custom Radio (your own music), the QSSR upscaler, No Bloom, gore, an offline Store notice, allow-recording and a few screen effect toggles in its own VI-PATCH tab. It does not include the police accuracy change below.
 
-**Why "lite"?** The full VI-Patch payload has a lot: 60 / 40 FPS, forced 120 Hz, gyro aim, first person and many color filter presets. I removed the FPS changes and the extra color filter presets and kept only the quality-of-life mods, so it stays light and does not change how the game performs. Only **Vivid** is kept from the color filters. What is inside: Vivid, Weather, Time of Day, third person FOV, skip intro logos, Freecam, Custom Radio, gore and dismemberment, Allow Recording Everywhere, Offline Store Notice (both off until you turn them on), and the screen toggles (No Vignette, No Dark Edges, No Motion Blur, No Depth of Field, No Lens Flare). Details are in the [vi-lite README](vi-lite/README.md).
+**Why "lite"?** The full VI-Patch payload has a lot: 60 / 40 FPS, forced 120 Hz, gyro aim, first person and many color filter presets. I removed the FPS changes and the extra color filter presets and kept only the quality-of-life mods, so it stays light and does not change how the game performs. Only **Vivid** is kept from the color filters. What is inside: Vivid, Weather, Time of Day, third person FOV, skip intro logos, Freecam, Custom Radio, QSSR, gore and dismemberment, Allow Recording Everywhere, Offline Store Notice, and the screen toggles (No Vignette, No Dark Edges, No Motion Blur, No Depth of Field, No Lens Flare, No Bloom). Details are in the [vi-lite README](vi-lite/README.md).
 
 **Download:** [`vi-lite.elf`](https://github.com/MochiKernel/Miami-Patch/releases/latest) from the latest release (or [from this repository](vi-lite/vi-lite.elf)), then send it before you start the game.
 
 > [!NOTE]
 > vi-lite is not in the PS5 Payload Manager list, but you can add it yourself: import `vi-lite.elf` from a USB drive in Payload Manager and run it from there. Any other payload loader works too.
 
-### New in 0.8: Custom Radio
+### New in 0.10: QSSR and No Bloom
+
+- **QSSR** ([Clippy95/VI.QSSR](https://github.com/Clippy95/VI.QSSR)) renders at 1080p and upscales to 1440p or 2160p. Base PS5 only, off by default. Turn on **QSSR** in the VI-PATCH tab and restart the game. You need your own `libScePsmlMfsr2b.prx` in `/data/VI-QSSR/` or `/data/QSSR/`. It uses a lot of memory and has not been tried in long sessions. More in the [vi-lite README](vi-lite/README.md#qssr).
+- **No Bloom** removes the glow around lights. It needs No Lens Flare.
+
+### Custom Radio
 
 Play your own music on the in-game radio.
 
@@ -72,6 +77,7 @@ This fork is other people's work with a few changes on top. Thank you to:
 
 - **[ZiZc3](https://github.com/ZiZc3/VI-Patch)**: VI-Patch itself, the base of everything here
 - **[Akoi89](https://github.com/Akoi89)**: Some 01.003.001 port used by vi-lite
+- **[Clippy95](https://github.com/Clippy95/VI.QSSR)**: the QSSR upscaler (GPL-3.0, see [vi-lite/LICENSE](vi-lite/LICENSE))
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Freecam, and the color filter that Vivid is built on
 - **[OverkillLabs3](https://github.com/OverkillLabs3)**: No Dark Edges
 - **[Kemerd / Broadside-RT](https://github.com/Kemerd/Broadside-RT)**: the projection method of the FOV patch
