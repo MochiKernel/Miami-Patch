@@ -26,7 +26,7 @@
 #include "menu.h"
 #include "store_text.h"
 
-#define VERSION "0.8"
+#define VERSION "0.10"
 #define DIR_    "/data/vi-lite"
 #define LOCK_PORT 47992
 #define NG (int)(sizeof GROUPS / sizeof GROUPS[0])
